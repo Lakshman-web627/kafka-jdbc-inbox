@@ -1,0 +1,45 @@
+name: Offline and PostgreSQL tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: inbox_test
+          POSTGRES_USER: inbox_test
+          # Ephemeral CI-only instance, not a real credential.
+          POSTGRES_PASSWORD: local-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U inbox_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install PostgreSQL JDBC test driver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpostgresql-jdbc-java
+      - name: Build preview jar
+        run: bash build.sh
+      - name: Execute tests
+        env:
+          RUN_POSTGRES_TESTS: '1'
+          PG_JDBC_JAR: /usr/share/java/postgresql.jar
+          PG_TEST_URL: jdbc:postgresql://localhost:5432/inbox_test
+          PG_TEST_USER: inbox_test
+          PG_TEST_PASSWORD: local-ci-only
+        run: bash run-tests.sh
