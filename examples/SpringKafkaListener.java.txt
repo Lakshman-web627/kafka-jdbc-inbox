@@ -1,0 +1,18 @@
+// Illustrative application-side adapter; not a standalone compilable application.
+// Supply the Spring Kafka dependency and define the event decoder yourself.
+// Configure manual acknowledgment and partition-safe retry in your app.
+@KafkaListener(topics = "inventory-events")
+public void onRecord(ConsumerRecord<String, byte[]> record, Acknowledgment ack)
+        throws SQLException {
+    byte[] payload = record.value();
+    InventoryEvent event = decoder.decode(payload);
+    inbox.process("inventory-projection-v1", event.eventId(), payload, conn -> {
+        try (PreparedStatement stmt = conn.prepareStatement(
+                "UPDATE inventory SET quantity = quantity + ? WHERE sku = ?")) {
+            stmt.setInt(1, event.delta());
+            stmt.setString(2, event.sku());
+            if (stmt.executeUpdate() != 1) throw new SQLException("Unknown SKU");
+        }
+    });
+    ack.acknowledge();
+}
